@@ -31,6 +31,14 @@ namespace Atrapalhados
         [Tooltip("Velocidade do balanço de subir/descer.")]
         [SerializeField] private float _bobSpeed = 2f;
 
+        [Header("Animação")]
+        [Tooltip("Animator do modelo da abelha. Se vazio, procura nos filhos.")]
+        [SerializeField] private Animator _animator;
+        [Tooltip("Nome do parâmetro Bool no Animator que fica true durante a investida.")]
+        [SerializeField] private string _chargeBoolName = "Atacando";
+
+        private int _chargeBoolHash;
+
         [Header("Orientação")]
         [Tooltip("Opcional. Se vazio, o centro é calculado automaticamente como a média dos 4 pontos.")]
         [SerializeField] private Transform _arenaCenter;
@@ -80,8 +88,15 @@ namespace Atrapalhados
         private Vector3 _chargeTarget;
         private State _state;
         HeartController _vidaController;
+
         private void Start()
         {
+            // Animação
+            if (_animator == null)
+                _animator = GetComponentInChildren<Animator>();
+
+            _chargeBoolHash = Animator.StringToHash(_chargeBoolName);
+
             _vidaController = GameObject.FindWithTag("Player").GetComponent<HeartController>();
             _points = new[] { _pointA, _pointB, _pointC, _pointD };
 
@@ -162,6 +177,15 @@ namespace Atrapalhados
         }
 
         /// <summary>
+        /// Liga/desliga a animação de investida no Animator.
+        /// </summary>
+        private void SetChargeAnimation(bool ativo)
+        {
+            if (_animator != null)
+                _animator.SetBool(_chargeBoolHash, ativo);
+        }
+
+        /// <summary>
         /// Chamado pelo BossActivationTrigger quando o player entra na zona de ativação.
         /// </summary>
         public void Activate()
@@ -189,6 +213,8 @@ namespace Atrapalhados
             _chargeTimer = 0f;
             _chargePhaseLanding = false;
             _chargePhaseTimer = 0f;
+
+            SetChargeAnimation(false);
 
             Transform start = _homePoint != null ? _homePoint : _pointA;
             transform.position = GetPosition(start);
@@ -235,6 +261,8 @@ namespace Atrapalhados
             _chargePhaseTimer = 0f;
             _chargeTimer = 0f;
             _state = State.Charging;
+
+            SetChargeAnimation(true);
         }
 
         private void UpdateCharging()
@@ -292,6 +320,8 @@ namespace Atrapalhados
             _sideTimer = 0f;
             _chargeTimer = 0f;
             _state = State.Patrolling;
+
+            SetChargeAnimation(false);
         }
 
         /// <summary>
@@ -319,8 +349,7 @@ namespace Atrapalhados
             if (playerController != null)
                 playerController.ApplyKnockback(force);
 
-            _vidaController.TomarDano(1);
-
+           // _vidaController.TomarDano(1);
         }
 
         /// <summary>
@@ -370,6 +399,7 @@ namespace Atrapalhados
         {
             _isDefeated = true;
             _state = State.Idle;
+            SetChargeAnimation(false);
             _onDefeated?.Invoke();
         }
 

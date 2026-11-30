@@ -1,11 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 public class Portal : MonoBehaviour
 {
-    private static HashSet<GameObject> portalObjects =
-        new HashSet<GameObject>();
+    private static HashSet<GameObject> portalObjects = new HashSet<GameObject>();
 
     [Header("Modo do Portal")]
     [SerializeField] private bool trocarDeCena = false;
@@ -15,7 +13,7 @@ public class Portal : MonoBehaviour
 
     [Header("Troca de cena")]
     [SerializeField] private string nomeCena;
-    [SerializeField] int _numbCena;
+    [SerializeField] private int _numbCena = -1;
     private bool carregando;
 
     private void OnTriggerEnter(Collider other)
@@ -24,43 +22,22 @@ public class Portal : MonoBehaviour
             ? other.attachedRigidbody.gameObject
             : other.gameObject;
 
-        if (!jogador.CompareTag("Player"))
-            return;
+        if (!jogador.CompareTag("Player")) return;
+        if (portalObjects.Contains(jogador)) return;
 
-        if (portalObjects.Contains(jogador))
-            return;
-
-        // Troca de cena
         if (trocarDeCena)
         {
-
-            PlayerPrefs.SetInt("pos", _numbCena);
-            
-            if (carregando)
-                return;
-
-            if (string.IsNullOrEmpty(nomeCena))
-                return;
-
-            carregando = true;
-
-            // Não salva a posição do portal
-            FadeManager.Instance.TrocarCena(nomeCena);
+            IrParaCena(nomeCena);
             return;
         }
 
-        // Teletransporte na mesma cena
-        if (destination == null)
-            return;
+        if (destination == null) return;
 
         portalObjects.Add(jogador);
-
         jogador.transform.position = destination.position;
 
         if (jogador.TryGetComponent(out Rigidbody rb))
-        {
             rb.linearVelocity = Vector3.zero;
-        }
     }
 
     private void OnTriggerExit(Collider other)
@@ -72,14 +49,24 @@ public class Portal : MonoBehaviour
         portalObjects.Remove(jogador);
     }
 
+    // Se algum botão/UnityEvent chamar este método, também grava o spawn
     public void trocarCena(string nomeCenaa)
     {
-        if (carregando || string.IsNullOrEmpty(nomeCenaa))
-            return;
-
-        carregando = true;
-        FadeManager.Instance.TrocarCena(nomeCenaa);
-       
+        IrParaCena(nomeCenaa);
     }
 
+    private void IrParaCena(string cenaDestino)
+    {
+        if (carregando || string.IsNullOrEmpty(cenaDestino)) return;
+
+        carregando = true;
+
+        PlayerPrefs.SetString("posCena", cenaDestino);
+        PlayerPrefs.SetInt("pos", _numbCena);
+        PlayerPrefs.Save();
+
+        Debug.Log($"[Portal] Indo para '{cenaDestino}' no ponto {_numbCena}");
+
+        FadeManager.Instance.TrocarCena(cenaDestino);
+    }
 }

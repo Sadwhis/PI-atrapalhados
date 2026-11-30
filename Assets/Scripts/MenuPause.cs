@@ -27,7 +27,7 @@ public class MenuPause : MonoBehaviour
             AlternarPause();
         }
 
-        print(Time.timeScale);
+       // print(Time.timeScale);
     }
 
     public void AlternarPause()

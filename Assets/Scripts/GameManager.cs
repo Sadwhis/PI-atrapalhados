@@ -16,9 +16,28 @@ public class GameManager : MonoBehaviour
     }
     private void Start()
     {
-        _player.position = _poStart[_posIni].position;
-        
-        _posIni = PlayerPrefs.GetInt("pos");
+        if (_player == null)
+        {
+            GameObject p = GameObject.FindGameObjectWithTag("Player");
+            if (p != null) _player = p.transform;
+        }
+
+        if (_player == null)
+        {
+            Debug.LogError("GameManager: Player não encontrado!");
+            return;
+        }
+
+        _posIni = PlayerPrefs.GetInt("pos", 0);
+
+        if (_poStart == null || _poStart.Length == 0)
+        {
+            Debug.LogWarning("GameManager: _poStart está vazio. Configure os pontos no Inspector.");
+            return;
+        }
+
+       // _posIni = Mathf.Clamp(_posIni, 0, _poStart.Length - 1);
+       // _player.position = _poStart[_posIni].position;
     }
     public void ColetarItem(int tipo, int valor)
     {
