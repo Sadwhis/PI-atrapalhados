@@ -56,5 +56,5 @@
         "temp/": true,
         "Temp/": true
     },
-    "dotnet.defaultSolution": "PI-atrapalhados.sln"
+    "dotnet.defaultSolution": "PI-atrapalhados.slnx"
 }
