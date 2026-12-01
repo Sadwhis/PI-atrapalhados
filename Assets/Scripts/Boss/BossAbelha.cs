@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace Atrapalhados
 {
@@ -69,6 +71,32 @@ namespace Atrapalhados
         [Tooltip("Tempo mínimo entre dois hits no ponto fraco (topo), pra não descontar várias vidas de uma vez.")]
         [SerializeField] private float _weakPointHitCooldown = 0.5f;
         [SerializeField] private UnityEngine.Events.UnityEvent _onDefeated;
+
+        [Header("Derrota")]
+        [Tooltip("Painel que aparece quando o boss morre. Arraste o objeto do painel aqui.")]
+        [SerializeField] private GameObject _defeatPanel;
+        [Tooltip("Quanto ela gira (em graus, somado à rotação atual). Y = 90 gira pro lado; Z = 90 tomba de lado.")]
+        [SerializeField] private Vector3 _defeatRotation = new Vector3(0f, 90f, 0f);
+        [Tooltip("Tempo que o giro leva. 0 = instantâneo.")]
+        [SerializeField] private float _defeatRotationDuration = 0.5f;
+        [Tooltip("Atraso antes de mostrar o painel, depois que ela morre.")]
+        [SerializeField] private float _defeatPanelDelay = 0.5f;
+        [Tooltip("Quanto tempo o painel fica na tela antes da transição redonda começar.")]
+        [SerializeField] private float _defeatPanelDuration = 3f;
+
+        [Header("Transição redonda (iris)")]
+        [Tooltip("Image de tela cheia com o sprite IrisMask (preto com buraco redondo no meio). Deve ficar NA FRENTE do painel e começar desativada.")]
+        [SerializeField] private RectTransform _irisTransition;
+        [Tooltip("Image preta de tela cheia, opcional. Entra no final pra fechar completamente o buraco. Deve ficar na frente de tudo e começar desativada.")]
+        [SerializeField] private Image _irisBlackFill;
+        [Tooltip("Escala inicial do iris (grande o bastante pra o buraco cobrir a tela inteira).")]
+        [SerializeField] private float _irisStartScale = 10f;
+        [Tooltip("Escala final do iris (o quadrado preto ainda precisa cobrir a tela).")]
+        [SerializeField] private float _irisEndScale = 1.2f;
+        [Tooltip("Duração do fechamento redondo.")]
+        [SerializeField] private float _irisDuration = 1f;
+        [Tooltip("Espera depois de tudo preto, antes de reiniciar a cena.")]
+        [SerializeField] private float _restartDelay = 0.3f;
 
         private int _currentLives;
         private bool _isDefeated;
@@ -190,6 +218,9 @@ namespace Atrapalhados
         /// </summary>
         public void Activate()
         {
+            if (_isDefeated)
+                return;
+
             if (_state != State.Idle)
                 return;
 
@@ -207,6 +238,10 @@ namespace Atrapalhados
         /// </summary>
         public void ResetToHome()
         {
+            // Se o boss já foi derrotado, ela fica parada onde morreu.
+            if (_isDefeated)
+                return;
+
             _state = State.Idle;
             _pointIndex = 0;
             _sideTimer = 0f;
@@ -331,6 +366,10 @@ namespace Atrapalhados
         /// </summary>
         public void HitPlayer(Collider playerCollider)
         {
+            // Depois de derrotada, ela não machuca nem empurra mais o player.
+            if (_isDefeated)
+                return;
+
             if (_hitCooldownTimer > 0f)
                 return;
 
@@ -349,7 +388,7 @@ namespace Atrapalhados
             if (playerController != null)
                 playerController.ApplyKnockback(force);
 
-           // _vidaController.TomarDano(1);
+            // _vidaController.TomarDano(1);
         }
 
         /// <summary>
@@ -400,7 +439,104 @@ namespace Atrapalhados
             _isDefeated = true;
             _state = State.Idle;
             SetChargeAnimation(false);
+
+            // Para o flash vermelho e restaura as cores originais
+            if (_flashCoroutine != null)
+            {
+                StopCoroutine(_flashCoroutine);
+                _flashCoroutine = null;
+            }
+
+            for (int i = 0; i < _renderers.Length; i++)
+            {
+                if (_renderers[i] != null)
+                    _renderers[i].material.color = _originalColors[i];
+            }
+
+            StartCoroutine(DefeatSequence());
+
             _onDefeated?.Invoke();
+        }
+
+        private System.Collections.IEnumerator DefeatSequence()
+        {
+            // Gira 90 graus a partir da rotação atual
+            Quaternion startRotation = transform.rotation;
+            Quaternion endRotation = startRotation * Quaternion.Euler(_defeatRotation);
+
+            if (_defeatRotationDuration <= 0f)
+            {
+                transform.rotation = endRotation;
+            }
+            else
+            {
+                float t = 0f;
+                while (t < 1f)
+                {
+                    t += Time.deltaTime / _defeatRotationDuration;
+                    transform.rotation = Quaternion.Slerp(startRotation, endRotation, t);
+                    yield return null;
+                }
+                transform.rotation = endRotation;
+            }
+
+            // Mostra o painel
+            if (_defeatPanelDelay > 0f)
+                yield return new WaitForSeconds(_defeatPanelDelay);
+
+            if (_defeatPanel != null)
+                _defeatPanel.SetActive(true);
+
+            // Painel fica na tela por um tempo
+            yield return new WaitForSeconds(_defeatPanelDuration);
+
+            // Fecha em círculo (iris)
+            if (_irisTransition != null)
+            {
+                _irisTransition.gameObject.SetActive(true);
+                _irisTransition.localScale = Vector3.one * _irisStartScale;
+
+                if (_irisBlackFill != null)
+                {
+                    Color c = _irisBlackFill.color;
+                    c.a = 0f;
+                    _irisBlackFill.color = c;
+                    _irisBlackFill.gameObject.SetActive(true);
+                }
+
+                float t = 0f;
+                while (t < 1f)
+                {
+                    t += Time.deltaTime / Mathf.Max(0.01f, _irisDuration);
+                    float eased = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t));
+
+                    // Escala em ordem logarítmica pra o círculo fechar com velocidade visual constante
+                    float scale = Mathf.Exp(Mathf.Lerp(Mathf.Log(_irisStartScale), Mathf.Log(_irisEndScale), eased));
+                    _irisTransition.localScale = Vector3.one * scale;
+
+                    // Nos últimos 25% entra o preto total pra fechar o buraco restante
+                    if (_irisBlackFill != null)
+                    {
+                        Color c = _irisBlackFill.color;
+                        c.a = Mathf.Clamp01((t - 0.75f) / 0.25f);
+                        _irisBlackFill.color = c;
+                    }
+
+                    yield return null;
+                }
+
+                if (_irisBlackFill != null)
+                {
+                    Color c = _irisBlackFill.color;
+                    c.a = 1f;
+                    _irisBlackFill.color = c;
+                }
+            }
+
+            yield return new WaitForSeconds(_restartDelay);
+
+            // Reinicia tudo recarregando a cena atual
+            SceneManager.LoadScene(0);
         }
 
         private bool HasArrived(Vector3 targetPosition)
